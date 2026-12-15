@@ -1,0 +1,18 @@
+{
+  "name": "Tahsin2155-skills",
+  "owner": { "name": "Tahsin2155" },
+  "plugins": [
+    {
+      "name": "tutor-prime",
+      "source": "./plugins/tutor-prime",
+      "description": "Universal adaptive AI tutor with assessment, mastery tracking, and resumable session state.",
+      "version": "3.0.0"
+    },
+    {
+      "name": "f1-race-report",
+      "source": "./plugins/f1-race-report",
+      "description": "Builds a visually designed HTML race report for a Formula 1 Grand Prix. Invoke with /f1-race-report <race> <year>.",
+      "version": "3.0.0"
+    }
+  ]
+}

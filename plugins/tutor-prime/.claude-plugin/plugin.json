@@ -1,0 +1,7 @@
+{
+  "name": "tutor-prime",
+  "description": "Universal adaptive AI tutor with assessment, mastery tracking, and resumable session state.",
+  "version": "3.0.0",
+  "author": { "name": "Tahsin2155" },
+  "license": "MIT"
+}
