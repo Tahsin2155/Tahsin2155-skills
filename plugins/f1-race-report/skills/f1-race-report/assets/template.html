@@ -24,6 +24,11 @@
     --haas:#b6babd;
     --audi:#a3121a;
     --cadillac:#8a8d8f;
+    --tyre-s:#e8002d;
+    --tyre-m:#f7b500;
+    --tyre-h:#f0ede6;
+    --tyre-i:#39b54a;
+    --tyre-w:#3671c6;
     --mono: 'Courier New', ui-monospace, monospace;
   }
   /*
@@ -34,6 +39,8 @@
     pattern (--teamname:#hex) and nothing else.
     Valid names for {{TEAM_COLOR_VAR}}: mercedes, redbull, mclaren, ferrari,
     alpine, astonmartin, williams, racingbulls, haas, audi, cadillac.
+    The --tyre-* variables are the five tyre-compound colours (soft, medium,
+    hard, intermediate, wet) used by the strategy chips.
   */
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -95,6 +102,12 @@
   }
   .hero-stat{padding:18px 18px 0; border-right:1px solid var(--line);}
   .hero-stat:last-child{border-right:none;}
+  @media(max-width:720px){
+    .hero-stats{grid-template-columns:1fr 1fr;}
+    .hero-stat{border-right:none; border-bottom:1px solid var(--line); padding-bottom:16px; min-width:0;}
+    .hero-stat .num{font-size:1.4rem; overflow-wrap:anywhere;}
+  }
+  @media(max-width:420px){.hero-stats{grid-template-columns:1fr;}}
   .hero-stat .num{font-family:var(--mono); font-size:1.9rem; color:var(--paper);}
   .hero-stat .lbl{font-family:var(--mono); font-size:11px; letter-spacing:.08em; color:var(--paper-dim); margin-top:4px;}
   .hero-stat .sub{font-size:13px; color:var(--paper-dim); margin-top:6px; font-style:italic;}
@@ -120,6 +133,12 @@
   .podium-card.p1{padding-top:36px; border-color:var(--accent-yellow); order:2;}
   .podium-card.p2{order:1;}
   .podium-card.p3{order:3;}
+  @media(max-width:720px){
+    .podium{grid-template-columns:1fr; align-items:stretch;}
+    .podium-card.p1{order:1; padding-top:24px;}
+    .podium-card.p2{order:2;}
+    .podium-card.p3{order:3;}
+  }
   .pos-badge{
     font-family:var(--mono); font-size:12px; color:var(--paper-dim);
     display:flex; align-items:center; gap:8px; margin-bottom:14px;
@@ -155,6 +174,20 @@
   .down{color:#ff8a8a;}
   .same{color:var(--paper-dim);}
 
+  /* tyre-strategy chips: <span class="tyre s">S</span> (s, m, h, i, w) */
+  .tyre{display:inline-block; width:19px; height:19px; line-height:15px; text-align:center; border-radius:50%;
+    font-family:var(--mono); font-size:10px; border:2px solid var(--paper-dim); color:var(--paper-dim); margin-right:3px;}
+  .tyre.s{border-color:var(--tyre-s); color:var(--tyre-s);}
+  .tyre.m{border-color:var(--tyre-m); color:var(--tyre-m);}
+  .tyre.h{border-color:var(--tyre-h); color:var(--tyre-h);}
+  .tyre.i{border-color:var(--tyre-i); color:var(--tyre-i);}
+  .tyre.w{border-color:var(--tyre-w); color:var(--tyre-w);}
+  .tyre.u{border-style:dashed;}
+
+  /* season-so-far table lives in a <details> */
+  details.season summary{cursor:pointer; font-family:var(--mono); font-size:12.5px; letter-spacing:.06em; color:var(--accent-yellow); padding:6px 0 14px; user-select:none;}
+  details.season summary:focus-visible{outline:2px solid var(--accent-yellow); outline-offset:2px;}
+
   .table-scroll{overflow-x:auto; margin-top:4px; border:1px solid var(--line);}
   .table-scroll table{min-width:760px;}
 
@@ -179,7 +212,9 @@
   .std-bar-row .name{font-size:13.5px; display:flex; align-items:center; gap:7px;}
   .std-bar-track{height:8px; background:var(--track-black-2); margin-top:3px; position:relative;}
   .std-bar-fill{height:100%;}
-  .std-bar-row .pts{font-family:var(--mono); font-size:13px; color:var(--paper-dim); white-space:nowrap;}
+  .std-bar-row .pts{font-family:var(--mono); font-size:13px; color:var(--paper-dim); white-space:nowrap; min-width:11.5em; text-align:right;}
+  .std-bar-row .pts .gain{color:var(--paper); margin-left:6px;}
+  .std-bar-row .pts .up,.std-bar-row .pts .down{margin-left:6px; font-size:11.5px;}
 
   /* DNF / INFO CARDS (reused for fastest-lap + driver-of-the-day callouts too) */
   .dnf-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(260px,1fr)); gap:14px; margin-top:20px;}
@@ -226,8 +261,12 @@
 
   Section order matches the required-content checklist in SKILL.md:
   Hero -> Podium (+ fastest lap / DOTD) -> Weather -> Grid->Result (all
-  drivers) -> Sessions (FP1/FP2/FP3/Quali; Sprint on sprint weekends only) -> DNFs & incidents ->
-  Standings -> News & radio -> footer.
+  drivers, with tyre strategy) -> Strategy & pit stops (optional) -> Sessions
+  (FP1/FP2/FP3/Quali; Sprint on sprint weekends only) -> DNFs & incidents ->
+  Team-mate head-to-head (optional) -> Standings -> Season so far (optional) ->
+  News & radio -> footer. The three OPTIONAL sections are filled from the
+  data script's JSON; if that data is missing, delete the whole section
+  rather than leaving it empty or guessing.
 
   Do not add a "what you may want to add" / missing-info section — if
   something couldn't be confirmed, either omit that specific detail or say
@@ -331,10 +370,14 @@
     </div>
     <div class="table-scroll">
     <table>
-      <thead><tr><th>Session</th><th>Air Temp</th><th>Track Temp</th><th>Conditions</th><th>Rain Chance</th></tr></thead>
+      <thead><tr><th>Session</th><th>Air Temp</th><th>Track Temp</th><th>Humidity</th><th>Wind</th><th>Conditions</th><th>Rain</th></tr></thead>
       <tbody>
-        <tr><td>{{SESSION(S)}} ({{DAY, DATE}})</td><td class="num-mono">{{TEMP RANGE OR VALUE}}</td><td class="num-mono">{{TEMP}}</td><td>{{e.g. "Clear skies, dry"}}</td><td class="num-mono">{{0–100%}}</td></tr>
-        <tr class="row-highlight"><td>Race ({{DAY, DATE}}, {{START TIME}} local)</td><td class="num-mono">{{TEMP RANGE}}</td><td class="num-mono">{{TEMP}}</td><td>{{CONDITIONS}}</td><td class="num-mono">{{RAIN %}}</td></tr>
+        <!-- One row per session, from the JSON's per-session weather (min–max ranges).
+             Rain column: the published chance when there is one (race control
+             posts "RISK OF RAIN ... IS N%" before the race); otherwise "None
+             recorded" (from the sensors) or "Rain recorded". Never invent a percentage. -->
+        <tr><td>{{SESSION(S)}} ({{DAY, DATE}})</td><td class="num-mono">{{TEMP RANGE}}</td><td class="num-mono">{{TEMP RANGE}}</td><td class="num-mono">{{% RANGE}}</td><td class="num-mono">{{m/s RANGE}}</td><td>{{e.g. "Clear skies, dry"}}</td><td class="num-mono">{{None recorded | 0–100% | Rain recorded}}</td></tr>
+        <tr class="row-highlight"><td>Race ({{DAY, DATE}}, {{START TIME}} local)</td><td class="num-mono">{{TEMP RANGE}}</td><td class="num-mono">{{TEMP RANGE}}</td><td class="num-mono">{{% RANGE}}</td><td class="num-mono">{{m/s RANGE}}</td><td>{{CONDITIONS}}</td><td class="num-mono">{{RAIN %}}</td></tr>
       </tbody>
     </table>
     </div>
@@ -348,7 +391,11 @@
        from qualifying (penalty, pit-lane start, no time set), add the
        quali position or reason in parentheses, e.g. "20 (17 in quali, -3
        pen.)" or "22 (pit lane)". Change column: ▲/▼ vs grid, or "—" if
-       unchanged; leave "—" for cars that didn't finish. Time/Retired column:
+       unchanged; leave "—" for cars that didn't finish. Strategy column: one
+       .tyre chip per stint in order (class s/m/h/i/w for soft/medium/hard/
+       inter/wet, add class u when the compound is unknown); a car that
+       retired shows the stints it ran. Add <span class="tag fl">FL</span> after
+       the driver's name for the fastest lap. Time/Retired column:
        winner's absolute time, then "+X.XXXs" gaps, "+1 lap" once lapped,
        or "DNF — N laps" / "DNS" for non-finishers/non-starters. Pts column:
        points scored, 0 if none. Use "NC" (not classified) in the Fin.
@@ -362,19 +409,21 @@
     <div class="table-scroll">
     <table>
       <thead>
-        <tr><th>Fin.</th><th>Driver</th><th>Team</th><th>Grid</th><th>Change</th><th>Time / Retired</th><th>Pts</th></tr>
+        <tr><th>Fin.</th><th>Driver</th><th>Team</th><th>Grid</th><th>Change</th><th>Strategy</th><th>Time / Retired</th><th>Pts</th></tr>
       </thead>
       <tbody>
         <tr class="row-highlight">
           <td class="num-mono">1</td>
-          <td><div class="drv"><span class="swatch" style="background:var(--{{TEAM_COLOR_VAR}})"></span><span class="drv-name">{{WINNER_NAME}}</span> <span class="drv-code">{{3-LETTER CODE}}</span></div></td>
+          <td><div class="drv"><span class="swatch" style="background:var(--{{TEAM_COLOR_VAR}})"></span><span class="drv-name">{{WINNER_NAME}}</span> <span class="drv-code">{{3-LETTER CODE}}</span> <span class="tag fl">FL</span></div></td>
           <td>{{TEAM_NAME}}</td><td class="num-mono">{{GRID_POS}}</td><td class="same">—</td>
+          <td><span class="tyre s">S</span><span class="tyre m">M</span><span class="tyre s">S</span></td>
           <td class="num-mono">{{WINNING_TIME}}</td><td class="num-mono">{{PTS}}</td>
         </tr>
         <tr>
           <td class="num-mono">{{FINISH_POS}}</td>
           <td><div class="drv"><span class="swatch" style="background:var(--{{TEAM_COLOR_VAR}})"></span><span class="drv-name">{{DRIVER_NAME}}</span> <span class="drv-code">{{CODE}}</span></div></td>
           <td>{{TEAM_NAME}}</td><td class="num-mono">{{GRID_POS}}</td><td class="{{up|down|same}}">{{▲N | ▼N | —}}</td>
+          <td>{{ONE .tyre CHIP PER STINT}}</td>
           <td class="num-mono">{{+X.XXXs | +N laps | DNF — N laps | DNS}}</td><td class="num-mono">{{PTS}}</td>
         </tr>
         <!-- ... repeat for every remaining classified finisher, in finishing
@@ -383,6 +432,7 @@
           <td class="num-mono">NC</td>
           <td><div class="drv"><span class="swatch" style="background:var(--{{TEAM_COLOR_VAR}})"></span><span class="drv-name">{{DRIVER_NAME}}</span> <span class="drv-code">{{CODE}}</span></div></td>
           <td>{{TEAM_NAME}}</td><td class="num-mono">{{GRID_POS}}{{ (reason if different from quali)}}</td><td class="same">—</td>
+          <td>{{.tyre CHIPS FOR THE STINTS RUN}}</td>
           <td class="num-mono">DNF — {{N}} laps</td><td class="num-mono">0</td>
         </tr>
         <!-- ... repeat for every DNF, ordered by laps completed (most laps
@@ -393,6 +443,50 @@
     <p style="font-size:12px; color:var(--paper-dim); font-family:var(--mono); margin-top:10px;">
       {{Any footnotes: time penalties applied to a finisher, drivers who started without a representative qualifying time, DSQ notes, etc. Omit this paragraph entirely if there's nothing to footnote.}}
     </p>
+  </section>
+
+  <!-- STRATEGY & PIT STOPS (optional — needs the JSON's stints and pit stops)
+       Three summary cards, then one row per driver in finishing order.
+       Cards: the winner's strategy (compounds + stop laps), the fastest stop
+       of the race, and the split of strategies across the field (e.g. "14
+       two-stoppers, 5 one-stoppers"). Stop cells read "L{{lap}} · {{secs}}s",
+       or "—" when the driver made no further stop. If a stop was long because
+       a time penalty was served in the pits, say so in the note under the table. -->
+  <section>
+    <div class="sec-head">
+      <h2>Strategy &amp; pit stops</h2>
+      <div class="note">Compounds are per stint; stop times are the pit-lane stationary-plus-transit time the timing feed reports.</div>
+    </div>
+    <div class="dnf-grid">
+      <div class="dnf-card" style="border-left-color:var(--{{TEAM_COLOR_VAR}});">
+        <div class="lap" style="color:var(--{{TEAM_COLOR_VAR}});">WINNING STRATEGY</div>
+        <h4>{{WINNER_NAME}} — {{S-M-S}}</h4>
+        <div class="team">{{TEAM_NAME}} · stops on laps {{N, N}}</div>
+        <p>{{One or two sentences on why it worked — undercut, late fresh tyres, a Safety Car/VSC stop.}}</p>
+      </div>
+      <div class="dnf-card" style="border-left-color:var(--accent-yellow);">
+        <div class="lap">FASTEST PIT STOP</div>
+        <h4>{{DRIVER_NAME}} — {{20.983}}s</h4>
+        <div class="team">{{TEAM_NAME}} · lap {{N}}</div>
+        <p>{{Optional context: next-fastest stops, any unusually slow stop and why.}}</p>
+      </div>
+      <div class="dnf-card" style="border-left-color:var(--accent-yellow);">
+        <div class="lap">STRATEGY SPLIT</div>
+        <h4>{{N}} two-stoppers · {{N}} one-stoppers</h4>
+        <div class="team">{{Most common order, e.g. "S-M-S used by 11 drivers"}}</div>
+        <p>{{Who went against the grain and how it played out.}}</p>
+      </div>
+    </div>
+    <div class="table-scroll" style="margin-top:20px;">
+    <table>
+      <thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Stop 1</th><th>Stop 2</th><th>Stop 3</th></tr></thead>
+      <tbody>
+        <tr><td class="num-mono">{{FIN}}</td><td>{{DRIVER_NAME}}</td><td>{{TEAM_NAME}}</td><td class="num-mono">L{{LAP}} · {{SECS}}s</td><td class="num-mono">L{{LAP}} · {{SECS}}s</td><td class="num-mono">—</td></tr>
+        <!-- ... one row per driver in finishing order, DNFs last; drivers
+             with no stop show "—" in every stop cell ... -->
+      </tbody>
+    </table>
+    </div>
   </section>
 
   <!-- SESSIONS
@@ -465,7 +559,12 @@
 
     <!-- Qualifying: always all drivers, Q1/Q2/Q3 columns; "—" once a
          driver is eliminated from that stage. Use tag classes for pole,
-         grid-penalty flags, and no-time / pit-lane starts. -->
+         grid-penalty flags, and no-time / pit-lane starts. A driver who
+         took part in a stage but set no time in it (car stopped, red flag)
+         shows "No time" in that stage's cell plus a .tag.dnf such as
+         "NO Q2 TIME", not "—": the script's eliminated_in field can name the
+         wrong stage for these drivers, so decide from the grid slot (Q1
+         exits fill the last slots, Q2 exits the six above them). -->
     <div class="session-panel" id="quali" role="tabpanel" aria-labelledby="tab-quali">
       <div class="table-scroll">
       <table>
@@ -507,7 +606,10 @@
   <!-- DNFs
        One .dnf-card per retirement/DNS, in the order they occurred (or by
        lap number). Always name the lap, the cause, and connect it to any
-       Safety Car / VSC / red flag it triggered. -->
+       Safety Car / VSC / red flag it triggered. Label: "LAP N (RETIRED)"
+       when a source gives the lap; when the lap is only derived from laps
+       completed (the JSON's retired_on_lap), write "LAP N (RETIRED)" and add
+       "after X completed laps" in the text, or label it "AFTER X LAPS". -->
   <section>
     <div class="sec-head">
       <h2>Retirements, penalties &amp; incidents</h2>
@@ -523,6 +625,26 @@
       <!-- ... repeat for every DNF/DNS ... -->
     </div>
     <p class="lede" style="margin-top:22px;">{{Any additional flashpoint that didn't end in a retirement — contact without a DNF, a stewards investigation, a near-miss. Omit this paragraph if there's nothing to add.}}</p>
+  </section>
+
+  <!-- TEAM-MATE HEAD-TO-HEAD (optional — the JSON's derived.teammate_battles)
+       One row per team that ran two cars: who was ahead in qualifying and who
+       finished ahead in the race. Add the points-scorer note only when a car
+       did not finish. Teams that used a substitute driver: name who drove. -->
+  <section>
+    <div class="sec-head">
+      <h2>Team-mate head-to-head</h2>
+      <div class="note">Qualifying order and race finishing order within each team.</div>
+    </div>
+    <div class="table-scroll">
+    <table>
+      <thead><tr><th>Team</th><th>Ahead in qualifying</th><th>Ahead in the race</th></tr></thead>
+      <tbody>
+        <tr><td><div class="drv"><span class="swatch" style="background:var(--{{TEAM_COLOR_VAR}})"></span>{{TEAM_NAME}}</div></td><td>{{DRIVER_NAME}}</td><td>{{DRIVER_NAME}}</td></tr>
+        <!-- ... one row per team ... -->
+      </tbody>
+    </table>
+    </div>
   </section>
 
   <!-- STANDINGS
@@ -545,8 +667,30 @@
       </div>
     </div>
     <p style="font-size:12px; color:var(--paper-dim); font-family:var(--mono); margin-top:24px;">
-      {{Optional title-math line: points gap between P1/P2 in each championship, points still available across remaining rounds.}}
+      {{Optional title-math line: points gap between P1/P2 in each championship, points still available across remaining rounds. If a mid-season driver swap means a constructor's total differs from its listed drivers' sum, say which driver scored for which team.}}
     </p>
+  </section>
+
+  <!-- SEASON SO FAR (optional — the JSON's season.recap)
+       Collapsed by default. One row per round up to and including this one;
+       highlight this round's row. Sprint column shows "—" on non-sprint rounds. -->
+  <section>
+    <div class="sec-head">
+      <h2>Season so far</h2>
+      <div class="note">Winners and pole-sitters, round by round.</div>
+    </div>
+    <details class="season">
+      <summary>SHOW ALL {{N}} ROUNDS</summary>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th>Rnd</th><th>Grand Prix</th><th>Winner</th><th>Pole</th><th>Sprint winner</th></tr></thead>
+        <tbody>
+          <tr class="row-highlight"><td class="num-mono">{{ROUND}}</td><td>{{RACE_NAME}}</td><td>{{DRIVER_NAME}}</td><td>{{DRIVER_NAME}}</td><td>—</td></tr>
+          <!-- ... one row per round, this round highlighted ... -->
+        </tbody>
+      </table>
+      </div>
+    </details>
   </section>
 
   <!-- NEWS + RADIO
@@ -603,19 +747,28 @@ tabs.forEach((tab,i)=>{
 
 // ---- Standings data ----
 // `team` is the CSS variable name from :root (e.g. 'mercedes', 'redbull').
+// Optional per entry: `gain` = points scored this race (shown as +N) and
+// `chg` = places moved vs the previous round (positive = moved up).
 // Colors are defined ONLY in the CSS :root block — no color map here.
 // Every team on the current grid (even with 0 points) must appear in
 // `constructors`; every driver who has raced this season must appear in
 // `drivers`. Both lists: most points first.
 const drivers = [
-  // {p: {{STANDING_POS}}, name: '{{DRIVER_NAME}}', team: '{{TEAM_COLOR_VAR}}', pts: {{POINTS}}},
+  // {p: {{STANDING_POS}}, name: '{{DRIVER_NAME}}', team: '{{TEAM_COLOR_VAR}}', pts: {{POINTS}}, gain: {{POINTS_THIS_RACE}}, chg: {{PLACES_MOVED}}},
   // ... one entry per driver ...
 ];
 
 const constructors = [
-  // {p: {{STANDING_POS}}, name: '{{TEAM_NAME}}', team: '{{TEAM_COLOR_VAR}}', pts: {{POINTS}}},
+  // {p: {{STANDING_POS}}, name: '{{TEAM_NAME}}', team: '{{TEAM_COLOR_VAR}}', pts: {{POINTS}}, gain: {{POINTS_THIS_RACE}}, chg: {{PLACES_MOVED}}},
   // ... one entry per team ...
 ];
+
+function delta(d){
+  let s = '';
+  if(typeof d.gain === 'number' && d.gain > 0) s += ` <span class="gain">+${d.gain}</span>`;
+  if(typeof d.chg === 'number' && d.chg !== 0) s += ` <span class="${d.chg>0?'up':'down'}">${d.chg>0?'▲':'▼'}${Math.abs(d.chg)}</span>`;
+  return s;
+}
 
 function renderStandings(id, data, maxPts){
   const el = document.getElementById(id);
@@ -628,7 +781,7 @@ function renderStandings(id, data, maxPts){
         <div class="name"><span class="swatch" style="background:${c}"></span>${d.name}</div>
         <div class="std-bar-track"><div class="std-bar-fill" style="width:${pct}%; background:${c};"></div></div>
       </div>
-      <div class="pts">${d.pts} pts</div>
+      <div class="pts">${d.pts} pts${delta(d)}</div>
     </div>`;
   }).join('');
 }

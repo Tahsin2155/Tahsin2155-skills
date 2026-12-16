@@ -31,6 +31,14 @@ EXPECTED_SECTIONS = [
 results = []  # (level, message)
 
 
+# optional sections (key in the lowercase h2, label, a header cell that identifies its table)
+OPTIONAL_SECTIONS = [
+    ("strategy", "Strategy & pit stops", "Stop 1"),
+    ("team-mate", "Team-mate head-to-head", "Ahead in qualifying"),
+    ("season so far", "Season so far", "Grand Prix"),
+]
+
+
 def add(level, msg):
     results.append((level, msg))
 
@@ -280,6 +288,15 @@ def main(path):
         add("WARN", "section(s) not found: " + "; ".join(gone) + " (fine only if the request was narrowed)")
     else:
         add("PASS", "all expected sections are present")
+    for key, label, head_key in OPTIONAL_SECTIONS:
+        if any(key in h for h in low):
+            tbl = next((t for t in page.tables if any(head_key in h for h in t["head"])), None)
+            if tbl is None:
+                add("FAIL", f"'{label}' section is present but its table was not found")
+            elif not tbl["rows"]:
+                add("FAIL", f"'{label}' section has an empty table (delete the section if there is no data)")
+            else:
+                add("PASS", f"'{label}' section: {len(tbl['rows'])} rows")
     body_text = re.sub(r"<[^>]+>", " ", html)
     if "FASTEST LAP" not in body_text.upper():
         add("WARN", "no Fastest lap card found")
@@ -319,20 +336,30 @@ def main(path):
     if race is None:
         add("FAIL", "race table (Grid -> Result) not found")
     else:
-        short = [i + 1 for i, r in enumerate(race["rows"]) if len(r) < 7]
+        hd = [h.strip() for h in race["head"]]
+        def col(prefix, default):
+            return next((i for i, h in enumerate(hd) if h.lower().startswith(prefix)), default)
+        i_grid, i_time, i_pts = col("grid", 3), col("time", 5), col("pts", 6)
+        i_strat = col("strategy", None)
+        short = [i + 1 for i, r in enumerate(race["rows"]) if len(r) < len(hd)]
         if short:
-            add("FAIL", f"race table: row(s) {short[:5]} have fewer than 7 cells")
+            add("FAIL", f"race table: row(s) {short[:5]} have fewer cells than the {len(hd)} header columns")
         else:
             for r in race["rows"]:
                 race_rows.append(
                     {
                         "fin": r[0]["text"].strip(),
                         "name": (r[1]["name"] or r[1]["text"]).strip(),
-                        "grid": r[3]["text"].strip(),
-                        "time": r[5]["text"].strip(),
-                        "pts": r[6]["text"].strip(),
+                        "grid": r[i_grid]["text"].strip(),
+                        "time": r[i_time]["text"].strip(),
+                        "pts": r[i_pts]["text"].strip(),
+                        "strat": r[i_strat]["text"].strip() if i_strat is not None else None,
                     }
                 )
+            if i_strat is not None:
+                nostrat = [r["name"] for r in race_rows if not r["strat"] and not r["time"].upper().startswith("DNS")]
+                if nostrat:
+                    add("WARN", "race table: no tyre strategy shown for " + ", ".join(nostrat[:6]))
             ok = True
             classified = []
             seen_unclassified = False

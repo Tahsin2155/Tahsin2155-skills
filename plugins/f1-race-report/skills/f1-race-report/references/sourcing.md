@@ -1,6 +1,8 @@
 # Sourcing strategy
 
-Gather data in stages with separate, targeted searches — one combined search for "everything about race X" returns shallow results for all of it. Budget roughly 8-15 searches/fetches for a full report.
+> **With the data script:** `scripts/f1_data.py` (see SKILL.md) already supplies the results, grid, qualifying, sprint, practice, standings, penalties, fastest lap, weather actuals, pit stops and tyres. Use the stages below only for what its JSON lacks (SKILL.md lists what). Every rule in this file is unchanged. If the script cannot run, SKILL.md says to stop and ask the user, not to search. Work through all the stages here only when Jolpica has not published the race yet (Step 0).
+
+Gather data in stages with separate, targeted searches — one combined search for "everything about race X" returns shallow results for all of it. Budget roughly 8-15 searches/fetches for a full web-only report; with the script, search only for the gaps.
 
 ## Stage order
 
