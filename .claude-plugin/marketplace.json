@@ -12,7 +12,7 @@
       "name": "f1-race-report",
       "source": "./plugins/f1-race-report",
       "description": "Builds a visually designed HTML race report for a Formula 1 Grand Prix. Invoke with /f1-race-report <race> <year>.",
-      "version": "3.0.0"
+      "version": "4.0.0"
     }
   ]
 }

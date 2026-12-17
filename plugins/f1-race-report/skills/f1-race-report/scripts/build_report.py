@@ -190,6 +190,17 @@ def gap_text(gap):
     return g
 
 
+def mark_classified(rows):
+    """Jolpica gives every car a numeric position. A retiree who completed at least 90% of the winner's
+    laps (rounded down) is classified in the official result and keeps its place in the table;
+    the others are not classified (NC). Sets r["_classified_retiree"]."""
+    top = max((r.get("laps") or 0 for r in rows), default=0)
+    need_laps = int(0.9 * top)
+    for r in rows:
+        r["_classified_retiree"] = bool(top and r.get("finished") is False and r.get("position") is not None
+                                        and (r.get("laps") or 0) >= need_laps)
+
+
 def finish_cell(r):
     """(fin, time_text) for a race or sprint row, following the template's conventions."""
     pos = r.get("position")
@@ -205,7 +216,23 @@ def finish_cell(r):
         return "DNS", "DNS"
     if rt == "DSQ" or status.upper() == "DSQ":
         return "DSQ", "DSQ"
-    return "NC", f"DNF — {laps} laps" if laps != 1 else "DNF — 1 lap"
+    dnf = f"DNF — {laps} laps" if laps != 1 else "DNF — 1 lap"
+    if r.get("_classified_retiree"):
+        return str(pos), dnf
+    return "NC", dnf
+
+
+def row_cells(r, overrides):
+    """(fin, time, grid, pts) exactly as shown in the race table, after any prose overrides."""
+    fin, time_s = finish_cell(r)
+    cells = {"fin": fin, "time": time_s, "grid": grid_cell(r), "pts": fnum(r.get("points"))}
+    cells.update({k: v for k, v in ((overrides or {}).get(r.get("code") or "", {})).items() if k in cells})
+    return cells["fin"], cells["time"], cells["grid"], cells["pts"]
+
+
+def is_dnf(fin, time_s):
+    """Same rule scripts/validate.py uses to count DNFs."""
+    return fin == "NC" or str(time_s).upper().startswith("DNF")
 
 
 def grid_cell(r):
@@ -235,11 +262,7 @@ def change_cell(r, fin):
 def race_table(rows, fl_code, prose_colors, overrides):
     body = []
     for r in rows:
-        fin, time_s = finish_cell(r)
-        pts = fnum(r.get("points"))
-        grid = grid_cell(r)
-        ov = (overrides or {}).get(r.get("code") or "", {})
-        fin, time_s, grid, pts = ov.get("fin", fin), ov.get("time", time_s), ov.get("grid", grid), ov.get("pts", pts)
+        fin, time_s, grid, pts = row_cells(r, overrides)
         tags = ' <span class="tag fl">FL</span>' if r.get("code") == fl_code and fl_code else ""
         v = team_var(r.get("team"), prose_colors)
         hl = ' class="row-highlight"' if fin == "1" else ""
@@ -339,9 +362,9 @@ def build_hero(d, rows, prose, colors):
     neu = neutralisation_text(events)
     nsub = neu if neu else ("No Safety Car / VSC" if events else "")
     # DNFs: counted exactly as the table shows them (validator uses the same rule)
-    fins = [finish_cell(r)[0] for r in rows]
-    dns = sum(1 for f in fins if f == "DNS")
-    dnf_rows = [r for r, f in zip(rows, fins) if f == "NC"]
+    shown = [row_cells(r, p_get(prose, "overrides.race", {})) for r in rows]
+    dns = sum(1 for c in shown if c[0] == "DNS")
+    dnf_rows = [r for r, c in zip(rows, shown) if is_dnf(c[0], c[1])]
     starters = len(rows) - dns
     dnf_names = ", ".join(surname(r.get("driver")) for r in dnf_rows)
     stats = [
@@ -417,7 +440,10 @@ def fmt_range(st, unit="", digits=0):
     if not st:
         return "—"
     lo, hi = st.get("min"), st.get("max")
-    f = (lambda x: f"{x:.{digits}f}") if digits else (lambda x: fnum(x))
+    if digits == -1:  # whole numbers
+        f = lambda x: str(int(round(x)))
+    else:
+        f = (lambda x: f"{x:.{digits}f}") if digits else (lambda x: fnum(x))
     return f"{f(lo)}{unit}" if lo == hi else f"{f(lo)}–{f(hi)}{unit}"
 
 
@@ -446,7 +472,6 @@ def day_label(block, wk):
     for s in wk.get("sessions") or []:
         if s.get("start_utc") == block.get("start_utc") and s.get("start_local"):
             local = s["start_local"]
-            tz = s.get("tz") or ""
     if local:  # 'Sun 08 Jun 14:00 CEST'
         return local
     return dt.strftime("%a %d %b") + (f", {dt.strftime('%H:%M')} UTC" if block.get("session") == "Race" else "")
@@ -468,7 +493,7 @@ def build_weather(d, prose):
         body.append(f'<tr{hl}><td>{esc(label)} ({esc(day_label(b, wk))})</td>'
                     f'<td class="num-mono">{esc(fmt_range(w.get("air_temp_c"), "°C", 1))}</td>'
                     f'<td class="num-mono">{esc(fmt_range(w.get("track_temp_c"), "°C", 1))}</td>'
-                    f'<td class="num-mono">{esc(fmt_range(w.get("humidity_pct"), "%"))}</td>'
+                    f'<td class="num-mono">{esc(fmt_range(w.get("humidity_pct"), "%", -1))}</td>'
                     f'<td class="num-mono">{esc(fmt_range(w.get("wind_speed_ms"), " m/s", 1))}</td>'
                     f'<td>{esc(cond)}</td><td class="num-mono">{esc(rain)}</td></tr>')
     if not any_wx:
@@ -488,8 +513,12 @@ def build_grid(d, rows, prose, colors):
     table = race_table(rows, fl.get("code"), colors, p_get(prose, "overrides.race", {}))
     note = ("Starting position (grid) — where different from qualifying, the quali position is shown alongside — "
             "finishing position and points. Sorted by finish.")
-    inner = (f'<div class="table-scroll"><table>{table}</table></div>'
-             + small_note(p_get(prose, "grid_footnote")))
+    kept = [r.get("driver") for r in rows if r.get("_classified_retiree")
+            and finish_cell(r)[0].isdigit() and finish_cell(r)[1].startswith("DNF")]
+    auto = (f"Classified despite retiring (completed at least 90% of the race distance): {', '.join(kept)}."
+            if kept else "")
+    foot = " ".join(x for x in (auto, p_get(prose, "grid_footnote")) if x)
+    inner = (f'<div class="table-scroll"><table>{table}</table></div>' + small_note(foot))
     return sec(f"Grid → Result — all {len(rows)} drivers", note, inner)
 
 
@@ -525,7 +554,6 @@ def build_strategy(d, rows, prose, colors):
         f'{card_p(wnote)}</div>']
     fs = (get(d, "race", "pit_stops", "summary", "fastest_stops", default=[]) or [None])[0]
     if fs:
-        fv = team_var(fs.get("team"), colors)
         cards.append(
             f'<div class="dnf-card" style="border-left-color:var(--accent-yellow);"><div class="lap">FASTEST PIT STOP</div>'
             f'<h4>{esc(fs.get("driver"))} — {fs["duration_s"]:.3f}s</h4><div class="team">{esc(fs.get("team"))} · lap {esc(fs.get("lap"))}</div>'
@@ -575,7 +603,7 @@ def practice_panel(pid, blk, note, active):
     return panel(pid, '<thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th>Time / Gap</th><th>Laps</th></tr></thead>', rows, note, active)
 
 
-def panel(pid, head, rows, note, active, tab_title=None):
+def panel(pid, head, rows, note, active):
     cls = "session-panel active" if active else "session-panel"
     return (f'<div class="{cls}" id="{pid}" role="tabpanel" aria-labelledby="tab-{pid}">\n'
             f'<div class="table-scroll"><table>{head}<tbody>{"".join(rows)}</tbody></table></div>\n{small_note(note)}\n</div>')
@@ -591,7 +619,7 @@ def quali_stage_limits(rows):
     return {"q1": n, "q2": n_q2, "q3": n_q3}
 
 
-def quali_panel(pid, blk, race_by_code, note, active, prose_extra):
+def quali_panel(pid, blk, race_by_code, note, active):
     rows_in = blk.get("results") or []
     lim = quali_stage_limits(rows_in)
     out = []
@@ -632,6 +660,7 @@ def quali_panel(pid, blk, race_by_code, note, active, prose_extra):
 
 def sprint_panel(pid, d, race_by_code, note, active):
     sp = d.get("sprint") or {}
+    mark_classified(sp.get("results") or [])
     sq = {r.get("code"): r for r in (get(d, "sprint_qualifying", "results", default=[]) or [])}
     out = []
     for r in sp.get("results") or []:
@@ -677,7 +706,7 @@ def build_sessions(d, rows, prose):
     if get(d, "sprint", "results"):
         add("sprint", "Sprint", lambda a: sprint_panel("sprint", d, race_by_code, notes.get("sprint"), a))
     if get(d, "qualifying", "results"):
-        add("quali", "Qualifying", lambda a: quali_panel("quali", d["qualifying"], race_by_code, notes.get("quali"), a, None))
+        add("quali", "Qualifying", lambda a: quali_panel("quali", d["qualifying"], race_by_code, notes.get("quali"), a))
     if not tabs:
         NOTES.append("no session data: Weekend sessions section left out.")
         return ""
@@ -743,9 +772,10 @@ def build_incidents(d, rows, prose, colors):
         auto_bits.append(neu)
     if events.get("track_limits_deleted"):
         auto_bits.append(f'{events["track_limits_deleted"]} lap time(s) deleted for track limits')
-    dnf_count = sum(1 for r in rows if finish_cell(r)[0] == "NC")
-    starters = sum(1 for r in rows if finish_cell(r)[0] != "DNS")
-    note = f"How, when, and on which lap — {dnf_count} classified DNFs from {starters} starters."
+    shown = [row_cells(r, p_get(prose, "overrides.race", {})) for r in rows]
+    dnf_count = sum(1 for c in shown if is_dnf(c[0], c[1]))
+    starters = sum(1 for c in shown if c[0] != "DNS")
+    note = f"How, when, and on which lap — {dnf_count} DNFs from {starters} starters."
     inner = (f'<div class="dnf-grid">{"".join(cards)}</div>' if cards else para("No retirements or penalties were recorded."))
     inner += small_note("Race control: " + " · ".join(auto_bits) + ".", 14) if auto_bits else ""
     inner += para(p_get(prose, "incidents_note"), "margin-top:22px;")
@@ -799,21 +829,36 @@ def standings_data(d, rows, colors):
 
 
 def title_line(d):
+    """Auto footer for the standings: title picture, plus an explanation for drivers who scored for two teams."""
     st = d.get("standings") or {}
     tp = st.get("title_picture") or {}
+    done = tp.get("remaining_races") == 0
     bits = []
     for label, key, name_key, left in (("Drivers", "drivers", "driver", "max_driver_points_available"),
                                        ("Constructors", "constructors", "team", "max_constructor_points_available")):
         rows = st.get(key) or []
-        if len(rows) > 1:
-            gap = round(rows[0]["points"] - rows[1]["points"], 1)
-            bit = f'{label}: {rows[0][name_key]} lead {rows[1][name_key]} by {fnum(gap)} pts'
+        if len(rows) < 2:
+            continue
+        gap = fnum(round(rows[0]["points"] - rows[1]["points"], 1))
+        if done:
+            bits.append(f"{label}' champion: {rows[0][name_key]}, {gap} pts clear of {rows[1][name_key]}")
+        else:
+            verb = "leads" if key == "drivers" else "lead"
+            bit = f"{label}: {rows[0][name_key]} {verb} {rows[1][name_key]} by {gap} pts"
             if tp.get(left) is not None:
-                bit += f' with {fnum(tp[left])} still available'
+                bit += f" with {fnum(tp[left])} still available"
             bits.append(bit)
-    if tp.get("remaining_races") is not None:
+    if done:
+        bits.insert(0, "Final standings of the season")
+    elif tp.get("remaining_races"):
         bits.append(f'{tp["remaining_races"]} rounds left ({tp.get("remaining_sprints", 0)} with a sprint)')
-    return " · ".join(bits) + "." if bits else ""
+    line = " · ".join(bits) + "." if bits else ""
+    swaps = [x for x in st.get("drivers") or [] if "," in (x.get("team") or "")]
+    for x in swaps:
+        teams = " and ".join(t.strip() for t in x["team"].split(","))
+        line += (f" {x['driver']} scored for both {teams} this season, so those constructors' totals "
+                 f"differ from the sum of their current drivers' points.")
+    return line.strip()
 
 
 def build_standings(d, prose, drivers, cons):
@@ -857,7 +902,7 @@ def build_news(d, prose):
         return ""
     r_html = "".join(f'<div class="radio"><span class="who">{esc(x.get("who"))}</span><span class="line">"{esc(x.get("line"))}"</span></div>'
                      for x in radio)
-    n_html = (f'<div class="news-grid" style="margin-top:28px;">' + "".join(
+    n_html = ('<div class="news-grid" style="margin-top:28px;">' + "".join(
         f'<div class="news-card"><h4>{esc(x.get("headline"))}</h4><p>{esc(x.get("text"))}</p></div>' for x in news) + "</div>") if news else ""
     return sec("Team radio, quotes &amp; headlines", f'Selected statements and storylines from {d["weekend"].get("circuit") or "the weekend"}.', r_html + n_html)
 
@@ -867,11 +912,15 @@ def build_news(d, prose):
 
 def load_template(path):
     raw = Path(path).read_text(encoding="utf-8")
+    raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)  # comments may mention the tags; only real elements count
     style = re.search(r"<style>.*?</style>", raw, re.S)
     script = re.search(r"<script>.*?</script>", raw, re.S)
     if not style or not script:
         sys.exit(f"build_report: {path} has no <style> or <script> block")
-    return style.group(0), script.group(0)
+    if len(re.findall(r"<script>", raw)) != 1 or len(re.findall(r"<style>", raw)) != 1:
+        sys.exit(f"build_report: {path} must contain exactly one <style> and one <script> element")
+    css = re.sub(r"/\*.*?\*/", "", style.group(0), flags=re.S)  # template-editing notes are not for the report
+    return css, script.group(0)
 
 
 def inject_team_colors(style):
@@ -884,8 +933,8 @@ def inject_team_colors(style):
 def fill_script(script, drivers, cons):
     def swap(src, name, items):
         pat = re.compile(r"(const\s+%s\s*=\s*\[)(.*?)(\];)" % name, re.S)
-        if not pat.search(src):
-            sys.exit(f"build_report: template script has no `const {name} = [...]`")
+        if len(pat.findall(src)) != 1:
+            sys.exit(f"build_report: the template script must contain exactly one `const {name} = [...]`")
         return pat.sub(lambda m: m.group(1) + "\n" + js_entries(items) + "\n" + m.group(3), src, count=1)
     script = swap(script, "drivers", drivers)
     return swap(script, "constructors", cons)
@@ -901,6 +950,11 @@ def build(d, prose, template_path):
         print("build_report: prose.hero.summary is required (1-2 sentences on the race's headline story).", file=sys.stderr)
         sys.exit(2)
 
+    mark_classified(rows)
+    for key, c in (d.get("completeness") or {}).items():
+        if c.get("status") == "failed":
+            NOTES.append(f"JSON section '{key}' failed when f1_data.py fetched it ({c.get('error')}); "
+                         "whatever depends on it (for example a weather row) is missing from the page.")
     drivers, cons = standings_data(d, rows, colors)
     hero = build_hero(d, rows, prose, colors)
     sections = [
@@ -944,7 +998,7 @@ EXAMPLE_PROSE = {
     "rain_chance": {"Race": "20%"},
     "weather_conditions": {"Race": "Overcast, dry"},
     "grid_footnote": "time penalties, DSQ notes... (omit if none)",
-    "overrides": {"race": {"CODE": {"fin": "17", "time": "DNF — 55 laps (classified)", "grid": "optional", "pts": "0"}}},
+    "overrides": {"race": {"CODE": {"fin": "17", "time": "optional", "grid": "optional", "pts": "optional"}}},
     "strategy": {"winner_note": "why it worked", "fastest_stop_note": "", "split_note": "", "table_note": ""},
     "session_notes": {"fp1": "", "fp2": "", "fp3": "", "quali": "", "sprint": ""},
     "retirement_notes": {"CODE": {"lap": 23, "text": "what happened, and any Safety Car it caused"}},

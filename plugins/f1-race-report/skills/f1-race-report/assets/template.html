@@ -251,6 +251,14 @@
   ============================================================================
   HOW TO USE THIS TEMPLATE
   ============================================================================
+  BUILD SCRIPT NOTE: scripts/build_report.py takes only the style element and
+  the script element of this file (the CSS, the tabs and the standings
+  renderer). The page body below is NOT used on that path; it is the pattern
+  for a hand-built, web-only report (no JSON). If you rename a class or change
+  a section's structure here, make the same change in the matching build_*
+  function in build_report.py. The script rewrites the two standings data
+  arrays (drivers and constructors) in the script element, so keep both.
+
   This file is the exact structure and design of a finished report, with the
   real data stripped out and replaced by {{PLACEHOLDER}} tokens or a single
   representative row/card per repeating block. It is NOT meant to be filled

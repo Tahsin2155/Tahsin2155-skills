@@ -2,6 +2,8 @@
 
 > **With the data script:** `scripts/f1_data.py` (see SKILL.md) already supplies the results, grid, qualifying, sprint, practice, standings, penalties, fastest lap, weather actuals, pit stops and tyres. Use the stages below only for what its JSON lacks (SKILL.md lists what). Every rule in this file is unchanged. If the script cannot run, SKILL.md says to stop and ask the user, not to search. Work through all the stages here only when Jolpica has not published the race yet (Step 0).
 
+> **With the build script, findings go into `prose.json`, never into HTML.** Stage 8 (DNFs, incidents, penalties) fills `retirement_notes`, `penalty_notes`, `grid_notes` and `incidents_note`. Stage 9 (fastest lap) fills `fastest_lap_note`, which is optional. Stage 10 fills `driver_of_the_day`. Stage 11 (weather) fills `rain_chance`, `weather_conditions`, `weather_summary` and `weather_note`. Stage 12 fills `radio` and `news`. Any web page you actually relied on goes in `sources_extra`. Stages 2-7 and the fallback table below matter only for a web-only build, or for a JSON section whose `completeness` status is `failed`, `empty` or `skipped` (`build_report.py` prints a `NOTE:` line for a failed one).
+
 Gather data in stages with separate, targeted searches — one combined search for "everything about race X" returns shallow results for all of it. Budget roughly 8-15 searches/fetches for a full web-only report; with the script, search only for the gaps.
 
 ## Stage order

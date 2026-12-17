@@ -90,10 +90,10 @@ news                          3-6 x {headline, text}
 sources_extra                 web sources actually used, e.g. ["formula1.com", "The Race"]
 team_colors                   {"sauber": "#52e252"} only for a team with no variable in the template :root
 overrides.race                {CODE: {fin, time, grid, pts}} to correct one row, e.g. a retiree the official
-                              classification still places (the script marks every non-finisher NC)
+                              classification still places (the script already keeps a retiree who completed 90% of the winner's laps in their official place and marks the other non-finishers NC)
 ```
 
-The script prints `MISSING prose:` lines for anything expected but not supplied (retirement causes, grid reasons, radio, news, Driver of the Day). Search for those, add them to `prose.json`, and run the script again. It exits 2 only when `hero.summary` is empty. Re-running is cheap: edit `prose.json` rather than the HTML.
+The script prints `MISSING prose:` lines for anything expected but not supplied (retirement causes, grid reasons, radio, news, Driver of the Day). Search for those, add them to `prose.json`, and run the script again. `NOTE:` lines report data gaps, for example a JSON section that failed when it was fetched. It exits 2 only when `hero.summary` is empty. Re-running is cheap: edit `prose.json` rather than the HTML.
 
 ## Required content (always include)
 
